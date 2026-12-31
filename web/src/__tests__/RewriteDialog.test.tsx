@@ -225,27 +225,32 @@ describe('RewriteDialog', () => {
       expect(button('Cancel')).toBeInTheDocument();
     });
 
-    it.each<[string, FakeOptions, keyof typeof ERROR_MESSAGES]>([
+    // The last column is the number of console.debug calls: an oversized input is rejected before
+    // the model runs, so there is no raw error or reply to log.
+    it.each<[string, FakeOptions, keyof typeof ERROR_MESSAGES, number]>([
       [
         'create() is not allowed',
         { createError: new DOMException('secret', 'NotAllowedError') },
         'prepare',
+        1,
       ],
-      ['the download fails', { createError: new Error('secret') }, 'prepare'],
-      ['the input is larger than the free context', { usage: 901 }, 'too-long'],
+      ['the download fails', { createError: new Error('secret') }, 'prepare', 1],
+      ['the input is larger than the free context', { usage: 901 }, 'too-long', 0],
       [
         'the prompt exceeds the quota',
         { promptError: new DOMException('secret', 'QuotaExceededError') },
         'too-long',
+        1,
       ],
-      ['the reply is not a Dockerfile', { reply: 'Sure! secret' }, 'invalid'],
+      ['the reply is not a Dockerfile', { reply: 'Sure! secret' }, 'invalid', 1],
       [
         'the input is not supported',
         { promptError: new DOMException('secret', 'NotSupportedError') },
         'generic',
+        1,
       ],
-      ['anything else fails', { promptError: new TypeError('secret') }, 'generic'],
-    ])('shows a fixed message when %s', async (_, options, code) => {
+      ['anything else fails', { promptError: new TypeError('secret') }, 'generic', 1],
+    ])('shows a fixed message when %s', async (_, options, code, debugCalls) => {
       const { user } = setup(options);
       await submit(user);
       const heading = await screen.findByRole('heading', { name: "Couldn't rewrite" });
@@ -253,7 +258,7 @@ describe('RewriteDialog', () => {
       expect(screen.getByText(ERROR_MESSAGES[code], { selector: 'p' })).toBeInTheDocument();
       expect(status()).toHaveTextContent(ERROR_MESSAGES[code]);
       expect(screen.getByRole('dialog').textContent).not.toContain('secret');
-      expect(console.debug).toHaveBeenCalled();
+      expect(console.debug).toHaveBeenCalledTimes(debugCalls);
     });
 
     it('Try again reruns the request', async () => {
